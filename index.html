@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>互動教學教材目錄</title>
+  <style>
+    body { font-family: "Microsoft JhengHei", system-ui, sans-serif; max-width: 850px; margin: 30px auto; padding: 0 20px; background: #f4f7f9; color: #333; }
+    h1 { text-align: center; color: #1e293b; margin-bottom: 20px; }
+    .search-box { width: 100%; padding: 12px 16px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; box-sizing: border-box; margin-bottom: 24px; outline: none; }
+    .search-box:focus { border-color: #2563eb; }
+    .folder-card { background: #fff; border-radius: 12px; padding: 18px 22px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .folder-title { font-size: 18px; font-weight: bold; color: #0f172a; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px; }
+    .file-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 8px; transition: background 0.15s; gap: 10px; }
+    .file-item:hover { background: #f1f5f9; }
+    .file-link { text-decoration: none; color: #2563eb; font-size: 16px; font-weight: 500; flex: 1; word-break: break-all; }
+    .file-link:hover { text-decoration: underline; }
+    .copy-btn { background: #e2e8f0; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 14px; color: #334155; white-space: nowrap; }
+    .copy-btn:hover { background: #cbd5e1; }
+    .status { text-align: center; color: #64748b; padding: 40px 0; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <h1>📚 互動教學教材目錄</h1>
+  <input type="text" id="searchInput" class="search-box" placeholder="🔍 輸入關鍵字搜尋教材（例如：減法、一年級...）">
+  <div id="content" class="status">正在自動讀取最新教材清單...</div>
+
+  <script>
+    // 自動偵測目前帳號與儲存庫名稱（分享給其他老師也能直接用！）
+    const hostParts = location.hostname.split('.');
+    const user = hostParts[0] === 'aday0123' || hostParts.length > 2 ? hostParts[0] : 'aday0123';
+    const pathParts = location.pathname.split('/').filter(Boolean);
+    const repo = pathParts[0] || 'data';
+    const branch = 'main';
+
+    let allGroups = {};
+
+    async function loadFiles() {
+      const container = document.getElementById('content');
+      try {
+        const res = await fetch(`https://github.com{user}/${repo}/git/trees/${branch}?recursive=1`);
+        if (!res.ok) throw new Error('讀取失敗，請確認儲存庫為 Public');
+        const data = await res.json();
+
+        // 篩選所有 .html 檔案（排除根目錄的 index.html 本身）
+        const htmlFiles = data.tree.filter(item =>
+          item.type === 'blob' &&
+          item.path.toLowerCase().endsWith('.html') &&
+          item.path.toLowerCase() !== 'index.html'
+        );
+
+        if (htmlFiles.length === 0) {
+          container.textContent = '目前資料夾內尚無其他 HTML 教材檔案。';
+          return;
+        }
+
+        // 依照資料夾路徑分組
+        allGroups = {};
+        htmlFiles.forEach(file => {
+          const parts = file.path.split('/');
+          const fileName = parts.pop().replace(/\.html$/i, '');
+          const folderName = parts.length > 0 ? parts.join(' > ') : '根目錄教材';
+          if (!allGroups[folderName]) allGroups[folderName] = [];
+          allGroups[folderName].push({
+            name: fileName,
+            url: `https://${user}.github.io/${repo}/${file.path}`
+          });
+        });
+
+        renderList('');
+      } catch (err) {
+        container.textContent = '載入發生錯誤：' + err.message;
+      }
+    }
+
+    function renderList(keyword) {
+      const container = document.getElementById('content');
+      container.className = '';
+      container.innerHTML = '';
+      const kw = keyword.trim().toLowerCase();
+      let hasResult = false;
+
+      Object.keys(allGroups).sort().forEach(folder => {
+        const matchedFiles = allGroups[folder].filter(f =>
+          f.name.toLowerCase().includes(kw) || folder.toLowerCase().includes(kw)
+        );
+        if (matchedFiles.length === 0) return;
+        hasResult = true;
+
+        const card = document.createElement('div');
+        card.className = 'folder-card';
+
+        const title = document.createElement('div');
+        title.className = 'folder-title';
+        title.textContent = '📁 ' + folder;
+        card.appendChild(title);
+
+        matchedFiles.forEach(file => {
+          const row = document.createElement('div');
+          row.className = 'file-item';
+
+          const link = document.createElement('a');
+          link.className = 'file-link';
+          link.href = file.url;
+          link.target = '_blank';
+          link.textContent = file.name;
+
+          const btn = document.createElement('button');
+          btn.className = 'copy-btn';
+          btn.textContent = '複製網址';
+          btn.onclick = () => {
+            navigator.clipboard.writeText(file.url);
+            btn.textContent = '✅ 已複製';
+            setTimeout(() => btn.textContent = '複製網址', 1500);
+          };
+
+          row.appendChild(link);
+          row.appendChild(btn);
+          card.appendChild(row);
+        });
+
+        container.appendChild(card);
+      });
+
+      if (!hasResult) {
+        container.className = 'status';
+        container.textContent = '找不到符合「' + keyword + '」的教材';
+      }
+    }
+
+    document.getElementById('searchInput').addEventListener('input', e => renderList(e.target.value));
+    loadFiles();
+  </script>
+</body>
+</html>
